@@ -81,6 +81,7 @@ export const project = {
           fields: [{ name: 'caption', title: 'Caption / Pass Name', type: 'string' }],
         },
         {
+          name: 'videoFile',
           type: 'file',
           title: 'Uploaded Video File (MP4 Turntable / Clip)',
           options: { accept: 'video/*' },
@@ -90,6 +91,7 @@ export const project = {
           ],
         },
         {
+          name: 'audioItem',
           type: 'file',
           title: 'Uploaded Audio File (MP3 / WAV)',
           options: { accept: 'audio/*' },
