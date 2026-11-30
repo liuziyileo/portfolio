@@ -1,69 +1,98 @@
 // components/GenieShowcase.js
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import LiquidRevealMedia from './LiquidRevealMedia';
 
-const FILTERS = [
-  { id: 'all', label: 'ALL WORKS' },
-  { id: '3d', label: '3D WORK' },
-  { id: 'compositing-2d', label: 'COMPOSITING & 2D' },
-  { id: 'misc', label: 'MISCELLANEOUS' },
+const NAV_LINKS = [
+  { id: '3d', label: '3D WORK', href: '/work/3d' },
+  { id: 'compositing-2d', label: 'COMPOSITING & 2D', href: '/work/compositing-2d' },
+  { id: 'misc', label: 'MISCELLANEOUS', href: '/work/misc' },
 ];
 
-export default function GenieShowcase({ profile, projects }) {
-  const [activeFilter, setActiveFilter] = useState('all');
-  const cardRefs = useRef([]);
-  const scrollState = useRef({
-    lastY: 0,
-    velocity: 0,
-    smoothVelocity: 0,
-  });
+export default function GenieShowcase({ categoryId, categoryTitle, categorySubtitle, projects }) {
+  const plateRefs = useRef([]);
+  const feDispRef = useRef(null);
+  const scrollState = useRef({ lastY: 0, smoothVel: 0 });
 
-  const filteredProjects =
-    activeFilter === 'all'
-      ? projects
-      : projects.filter((p) => (p.category || '3d') === activeFilter);
+  // Generate radial concave hourglass displacement map (pulls left & right sides inward at vertical center)
+  useEffect(() => {
+    const feImage = document.getElementById('blackhole-disp-img');
+    if (!feImage) return;
 
-  // GENIE PINCH-BACK SCROLL ENGINE
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const imgData = ctx.createImageData(size, size);
+
+    for (let y = 0; y < size; y++) {
+      // Normalized vertical position: -1 at top, 0 at center waist, +1 at bottom
+      const ny = (y / (size - 1)) * 2 - 1;
+      // Bell curve peaking at y = 0 (vertical center)
+      const waistPinch = Math.cos(ny * (Math.PI / 2));
+      const pinchCurve = waistPinch * waistPinch;
+
+      for (let x = 0; x < size; x++) {
+        // Normalized horizontal position: -1 at left edge, 0 at center, +1 at right edge
+        const nx = (x / (size - 1)) * 2 - 1;
+
+        // Pull edges inward toward x = 0 (left side shifts right [+], right side shifts left [-])
+        // In feDisplacementMap, R=128 is neutral, >128 shifts left, <128 shifts right
+        const shiftX = nx * pinchCurve;
+        const r = Math.max(0, Math.min(255, Math.round(128 + shiftX * 127)));
+
+        // Slight vertical compression toward center
+        const shiftY = ny * (1 - Math.abs(nx) * 0.4) * 0.35;
+        const g = Math.max(0, Math.min(255, Math.round(128 + shiftY * 127)));
+
+        const idx = (y * size + x) * 4;
+        imgData.data[idx] = r;
+        imgData.data[idx + 1] = g;
+        imgData.data[idx + 2] = 128;
+        imgData.data[idx + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+    feImage.setAttribute('href', c.toDataURL('image/png'));
+  }, []);
+
+  // Scroll-velocity loop driving both SVG concave inward-side warp and 3D perspective
   useEffect(() => {
     scrollState.current.lastY = window.scrollY;
     let rafId;
 
     const tick = () => {
-      const currentY = window.scrollY;
-      const delta = currentY - scrollState.current.lastY;
-      scrollState.current.lastY = currentY;
+      const currY = window.scrollY;
+      const delta = currY - scrollState.current.lastY;
+      scrollState.current.lastY = currY;
 
-      // Clamp raw scroll delta and interpolate smoothly back to 0 when stopped
-      const clampedDelta = Math.max(-75, Math.min(75, delta));
-      scrollState.current.smoothVelocity +=
-        (clampedDelta - scrollState.current.smoothVelocity) * 0.14;
+      const clamped = Math.max(-85, Math.min(85, delta));
+      scrollState.current.smoothVel += (clamped - scrollState.current.smoothVel) * 0.14;
 
-      // Snap completely to zero when velocity is tiny
-      if (Math.abs(scrollState.current.smoothVelocity) < 0.08) {
-        scrollState.current.smoothVelocity = 0;
+      if (Math.abs(scrollState.current.smoothVel) < 0.08) {
+        scrollState.current.smoothVel = 0;
       }
 
-      const v = scrollState.current.smoothVelocity;
+      const v = scrollState.current.smoothVel;
       const absV = Math.abs(v);
-      const viewportH = window.innerHeight;
 
-      cardRefs.current.forEach((el) => {
+      // Update SVG black-hole concave pinch intensity (0 when stopped -> up to 95 during fast scroll)
+      if (feDispRef.current) {
+        const warpScale = Math.min(95, absV * 1.45);
+        feDispRef.current.setAttribute('scale', warpScale.toFixed(1));
+      }
+
+      // Subtle overall scale & tilt compression
+      const pinchScaleX = 1 - Math.min(0.1, absV * 0.0014);
+      const pinchScaleY = 1 - Math.min(0.06, absV * 0.0008);
+
+      plateRefs.current.forEach((el) => {
         if (!el) return;
-        const rect = el.getBoundingClientRect();
-        const cardCenter = rect.top + rect.height / 2;
-        const distFromCenter = (cardCenter - viewportH / 2) / viewportH;
-
-        // Genie pinch: scales inward (down to ~0.86) and pinches horizontally during fast scroll
-        const pinchAmount = Math.min(0.14, absV * 0.0022);
-        const scaleX = 1 - pinchAmount * 1.15;
-        const scaleY = 1 - pinchAmount * 0.75;
-        const skewY = Math.max(-2.2, Math.min(2.2, v * 0.032));
-        const rotateX = Math.max(-6, Math.min(6, -distFromCenter * absV * 0.12));
-
-        el.style.transform = `perspective(1200px) scale3d(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)}, 1) rotateX(${rotateX.toFixed(2)}deg) skewY(${skewY.toFixed(2)}deg)`;
+        el.style.transform = `scale3d(${pinchScaleX.toFixed(4)}, ${pinchScaleY.toFixed(4)}, 1)`;
       });
 
       rafId = requestAnimationFrame(tick);
@@ -71,31 +100,49 @@ export default function GenieShowcase({ profile, projects }) {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [filteredProjects.length, activeFilter]);
+  }, [projects.length, categoryId]);
 
   return (
     <>
+      {/* HIDDEN SVG CONCAVE BLACK-HOLE PINCH FILTER */}
+      <svg width="0" height="0" style={{ position: 'fixed', pointerEvents: 'none' }} aria-hidden="true">
+        <defs>
+          <filter id="blackhole-pinch-filter" x="-12%" y="-8%" width="124%" height="116%" colorInterpolationFilters="sRGB">
+            <feImage id="blackhole-disp-img" result="dispMap" preserveAspectRatio="none" />
+            <feDisplacementMap
+              ref={feDispRef}
+              in="SourceGraphic"
+              in2="dispMap"
+              scale="0"
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+        </defs>
+      </svg>
+
       <style>{`
-        .genie-root {
+        .showcase-root {
           background-color: #080808;
           color: #E8E8E6;
           min-height: 100vh;
           position: relative;
         }
 
-        /* FIXED CORNER HUD (MATCHING REFERENCE) */
-        .hud-top-left {
+        /* TOP-LEFT LOGO + INDEX RETURN */
+        .corner-tl {
           position: fixed;
-          top: 24px;
-          left: 24px;
+          top: 22px;
+          left: 22px;
           z-index: 50;
           display: flex;
           align-items: center;
           gap: 10px;
-          pointer-events: auto;
+          text-decoration: none;
+          color: #E8E8E6;
         }
 
-        .hud-emblem {
+        .corner-badge {
           width: 34px;
           height: 34px;
           border: 1px solid rgba(232, 232, 230, 0.55);
@@ -103,26 +150,24 @@ export default function GenieShowcase({ profile, projects }) {
           display: flex;
           align-items: center;
           justify-content: center;
-          transform: rotate(-32deg);
-          font-family: var(--font-mono), monospace;
-          font-size: 0.62rem;
-          color: #E8E8E6;
-          text-decoration: none;
-        }
-
-        .hud-brand-text {
+          transform: rotate(-28deg);
           font-family: var(--font-mono), monospace;
           font-size: 0.64rem;
-          line-height: 1.35;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-          color: #E8E8E6;
         }
 
-        .hud-top-right {
+        .corner-label {
+          font-family: var(--font-mono), monospace;
+          font-size: 0.65rem;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          line-height: 1.3;
+        }
+
+        /* TOP-RIGHT SECTION NAVIGATION */
+        .corner-tr {
           position: fixed;
-          top: 24px;
-          right: 24px;
+          top: 22px;
+          right: 22px;
           z-index: 50;
           display: flex;
           flex-direction: column;
@@ -130,191 +175,156 @@ export default function GenieShowcase({ profile, projects }) {
           gap: 4px;
         }
 
-        .hud-nav-btn {
-          background: none;
-          border: none;
-          padding: 1px 0;
+        .corner-nav-link {
           font-family: var(--font-mono), monospace;
           font-size: 0.64rem;
           letter-spacing: 0.08em;
           text-transform: uppercase;
           color: rgba(232, 232, 230, 0.58);
-          cursor: pointer;
-          text-align: right;
+          text-decoration: none;
           transition: color 0.2s ease;
         }
 
-        .hud-nav-btn:hover,
-        .hud-nav-btn.active {
+        .corner-nav-link:hover,
+        .corner-nav-link.active {
           color: #FFFFFF;
           text-decoration: underline;
           text-underline-offset: 3px;
         }
 
         @media (min-width: 900px) {
-          .hud-top-left {
-            top: 34px;
-            left: 38px;
-          }
-          .hud-top-right {
-            top: 34px;
-            right: 38px;
-          }
+          .corner-tl { top: 32px; left: 36px; }
+          .corner-tr { top: 32px; right: 36px; }
         }
 
-        /* CENTER GENIE FEED COLUMN */
-        .genie-stream {
-          width: 100%;
-          max-width: 680px;
+        /* SECTION INTRO HEADER */
+        .section-banner {
+          max-width: 1120px;
           margin: 0 auto;
-          padding: 110px 16px 80px;
+          padding: 108px 24px 24px;
+          text-align: center;
+          box-sizing: border-box;
+        }
+
+        .section-banner h1 {
+          font-family: var(--font-serif-display), Georgia, serif;
+          font-size: clamp(2.1rem, 4.2vw, 3.4rem);
+          font-weight: 900;
+          letter-spacing: -0.03em;
+          margin: 0 0 0.4rem 0;
+        }
+
+        .section-banner p {
+          font-family: var(--font-sans), sans-serif;
+          font-size: 0.9rem;
+          color: #9A9A96;
+          margin: 0 auto;
+          max-width: 540px;
+        }
+
+        /* FULL-FOCUS ARTWORK STREAM (MATCHING SKETCH) */
+        .artwork-stream {
+          width: 100%;
+          max-width: 1180px;
+          margin: 0 auto;
+          padding: 24px 20px 100px;
           display: flex;
           flex-direction: column;
-          gap: 32px;
+          gap: 88px;
           box-sizing: border-box;
+          filter: url(#blackhole-pinch-filter);
         }
 
         @media (min-width: 900px) {
-          .genie-stream {
-            max-width: 620px;
-            padding: 44px 0 96px;
-            gap: 36px;
+          .artwork-stream {
+            padding: 36px 96px 120px;
+            gap: 110px;
           }
         }
 
-        /* FULL-SCREEN ARCHITECTURAL PROJECT PLATE */
-        .genie-plate {
-          background-color: #E8E8E6;
-          color: #111111;
+        .artwork-plate {
+          position: relative;
           width: 100%;
-          min-height: 84vh;
           display: flex;
           flex-direction: column;
-          justify-content: space-between;
-          padding: 0 22px 28px 22px;
-          box-sizing: border-box;
           will-change: transform;
           transform-origin: center center;
-          position: relative;
         }
 
-        @media (min-width: 900px) {
-          .genie-plate {
-            min-height: 88vh;
-            padding: 0 34px 36px 34px;
-          }
-        }
-
-        .plate-top-row {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
+        /* FULL-VIEWPORT UNCROPPED ARTWORK FRAME */
+        .artwork-frame-link {
+          display: block;
           width: 100%;
-          gap: 16px;
-        }
-
-        /* TOP-LEFT BLEEDING MEDIA WINDOW (MATCHING SCREENSHOT) */
-        .plate-media-box {
-          width: 66%;
-          aspect-ratio: 4 / 3;
-          background-color: #141414;
-          overflow: hidden;
+          height: clamp(320px, 72vh, 820px);
+          background-color: #0E0E0E;
+          border: 1px solid rgba(232, 232, 230, 0.22);
           position: relative;
-        }
-
-        @media (min-width: 900px) {
-          .plate-media-box {
-            width: 58%;
-          }
-        }
-
-        .plate-index-num {
-          font-family: var(--font-serif-display), Georgia, serif;
-          font-size: clamp(1.8rem, 3vw, 2.5rem);
-          font-weight: 800;
-          line-height: 1;
-          color: #111111;
-          padding-top: 14px;
-        }
-
-        /* MIDDLE EDITORIAL DISPLAY TITLE */
-        .plate-title-block {
-          padding: 28px 0 20px 14%;
-        }
-
-        @media (min-width: 900px) {
-          .plate-title-block {
-            padding: 36px 0 24px 24%;
-          }
-        }
-
-        .plate-title-link {
+          overflow: hidden;
           text-decoration: none;
-          color: #111111;
-          display: inline-block;
+          cursor: pointer;
+          transition: border-color 0.25s ease;
         }
 
-        .plate-title {
+        .artwork-frame-link:hover {
+          border-color: rgba(232, 232, 230, 0.7);
+        }
+
+        /* BOTTOM-RIGHT OVERLAPPING TITLE + DETAILS (MATCHING SKETCH) */
+        .sketch-meta-corner {
+          align-self: flex-end;
+          text-align: right;
+          margin-top: -26px;
+          margin-right: 12px;
+          position: relative;
+          z-index: 15;
+          pointer-events: auto;
+          background: rgba(8, 8, 8, 0.86);
+          backdrop-filter: blur(6px);
+          padding: 10px 16px;
+          border: 1px solid rgba(232, 232, 230, 0.22);
+          max-width: 88%;
+        }
+
+        @media (min-width: 900px) {
+          .sketch-meta-corner {
+            margin-top: -34px;
+            margin-right: 24px;
+            padding: 12px 20px;
+          }
+        }
+
+        .sketch-title-link {
+          text-decoration: none;
+          color: #FFFFFF;
+          display: block;
+        }
+
+        .sketch-title {
           font-family: var(--font-serif-display), Georgia, serif;
-          font-size: clamp(2.6rem, 5.2vw, 4.35rem);
+          font-size: clamp(1.6rem, 3.2vw, 2.65rem);
           font-weight: 900;
-          line-height: 0.94;
-          letter-spacing: -0.03em;
-          margin: 0;
-          transition: opacity 0.2s ease;
+          line-height: 1.02;
+          letter-spacing: -0.02em;
+          margin: 0 0 4px 0;
         }
 
-        .plate-title-link:hover .plate-title {
-          opacity: 0.72;
-        }
-
-        /* BOTTOM TECHNICAL CAPTION BLOCK */
-        .plate-bottom-block {
-          padding-left: 14%;
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-
-        @media (min-width: 900px) {
-          .plate-bottom-block {
-            padding-left: 24%;
-          }
-        }
-
-        .plate-caption {
+        .sketch-details {
           font-family: var(--font-mono), monospace;
-          font-size: 0.64rem;
-          line-height: 1.5;
-          letter-spacing: 0.04em;
+          font-size: 0.68rem;
+          letter-spacing: 0.06em;
           text-transform: uppercase;
-          color: #262625;
+          color: #A8A8A2;
           margin: 0;
-          max-width: 340px;
         }
 
-        .plate-actions {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          flex-wrap: wrap;
-          margin-top: 4px;
+        .sketch-audio-bar {
+          margin-top: 10px;
+          width: 100%;
+          max-width: 300px;
+          height: 32px;
         }
 
-        .plate-open-btn {
-          font-family: var(--font-mono), monospace;
-          font-size: 0.66rem;
-          font-weight: 700;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-          color: #111111;
-          text-decoration: none;
-          border-bottom: 1.5px solid #111111;
-          padding-bottom: 2px;
-        }
-
-        .genie-footer {
+        .showcase-footer {
           text-align: center;
           padding: 24px 16px 48px;
           font-family: var(--font-mono), monospace;
@@ -325,102 +335,84 @@ export default function GenieShowcase({ profile, projects }) {
         }
       `}</style>
 
-      <div className="genie-root">
-        {/* TOP-LEFT STUDIO MARK */}
-        <header className="hud-top-left">
-          <a href="#top" className="hud-emblem" aria-label="Top">
-            LL
-          </a>
-          <div className="hud-brand-text">
-            <div>{profile?.name || 'LEO LIU'}</div>
-            <div style={{ opacity: 0.65 }}>3D & VISUAL STUDIO</div>
-          </div>
-        </header>
+      <div className="showcase-root">
+        {/* TOP-LEFT RETURN TO 3-PILLAR LANDING */}
+        <Link href="/" className="corner-tl">
+          <span className="corner-badge">LL</span>
+          <span className="corner-label">
+            ← INDEX<br />
+            LEO LIU
+          </span>
+        </Link>
 
-        {/* TOP-RIGHT CATEGORY SWITCHER */}
-        <nav className="hud-top-right" aria-label="Portfolio Categories">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => {
-                setActiveFilter(f.id);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className={`hud-nav-btn ${activeFilter === f.id ? 'active' : ''}`}
+        {/* TOP-RIGHT CATEGORY SWITCHER + STUDIO LINK */}
+        <nav className="corner-tr">
+          {NAV_LINKS.map((item) => (
+            <Link
+              key={item.id}
+              href={item.href}
+              className={`corner-nav-link ${categoryId === item.id ? 'active' : ''}`}
             >
-              {f.label}
-            </button>
+              {item.label}
+            </Link>
           ))}
-          {profile?.email && (
-            <a
-              href={`mailto:${profile.email}`}
-              className="hud-nav-btn"
-              style={{ marginTop: '10px', textDecoration: 'none' }}
-            >
-              CONTACT ↗
-            </a>
-          )}
+          <Link href="/studio" className="corner-nav-link" style={{ marginTop: '8px' }}>
+            STUDIO ↗
+          </Link>
         </nav>
 
-        {/* FULL-SCREEN GENIE SCROLL STREAM */}
-        <main id="top" className="genie-stream">
-          {filteredProjects.map((project, idx) => (
-            <article
-              key={project._id}
-              ref={(el) => (cardRefs.current[idx] = el)}
-              className="genie-plate"
-            >
-              {/* TOP ROW: BLEEDING ARTWORK + EDITORIAL NUMBER */}
-              <div className="plate-top-row">
-                <div className="plate-media-box">
+        <header className="section-banner">
+          <h1>{categoryTitle}</h1>
+          {categorySubtitle && <p>{categorySubtitle}</p>}
+        </header>
+
+        <main className="artwork-stream">
+          {projects.length === 0 ? (
+            <p style={{ textAlign: 'center', fontFamily: 'var(--font-mono), monospace', fontSize: '0.8rem', color: '#8E8E8A' }}>
+              No works in {categoryTitle} yet. Add projects in <Link href="/studio" style={{ color: '#FFF' }}>/studio</Link>.
+            </p>
+          ) : (
+            projects.map((project, idx) => (
+              <article
+                key={project._id}
+                ref={(el) => (plateRefs.current[idx] = el)}
+                className="artwork-plate"
+              >
+                {/* CLICKABLE ANYWHERE UNCROPPED ARTWORK FRAME */}
+                <Link href={`/project/${project.slug}`} className="artwork-frame-link">
                   <LiquidRevealMedia
                     coverUrl={project.coverUrl}
                     wireframeUrl={project.wireframeUrl}
                     alt={project.title}
                   />
-                </div>
-                <span className="plate-index-num">{idx + 1}</span>
-              </div>
-
-              {/* CENTER: HIGH-CONTRAST EDITORIAL TITLE */}
-              <div className="plate-title-block">
-                <Link href={`/project/${project.slug}`} className="plate-title-link">
-                  <h2 className="plate-title">{project.title}</h2>
                 </Link>
-              </div>
 
-              {/* BOTTOM: TECHNICAL MONOSPACE SUMMARY + OPTIONAL AUDIO + LINK */}
-              <div className="plate-bottom-block">
-                <p className="plate-caption">
-                  {project.description
-                    ? project.description.slice(0, 165) + (project.description.length > 165 ? '...' : '')
-                    : `${project.softwareUsed || '3D & VISUAL EFFECTS'} — ${project.year || '2026'}`}
-                </p>
-
-                {project.audioUrl && (
-                  <audio
-                    controls
-                    preload="metadata"
-                    src={project.audioUrl}
-                    style={{ width: '100%', maxWidth: '340px', height: '32px' }}
-                  />
-                )}
-
-                <div className="plate-actions">
-                  <Link href={`/project/${project.slug}`} className="plate-open-btn">
-                    OPEN CASE STUDY →
+                {/* BOTTOM-RIGHT TITLE + DETAILS (MATCHING SKETCH) */}
+                <div className="sketch-meta-corner">
+                  <Link href={`/project/${project.slug}`} className="sketch-title-link">
+                    <h2 className="sketch-title">{project.title}</h2>
                   </Link>
-                  <span style={{ fontFamily: 'var(--font-mono), monospace', fontSize: '0.62rem', color: '#555' }}>
-                    {project.softwareUsed} {project.year ? `• ${project.year}` : ''}
-                  </span>
+                  <p className="sketch-details">
+                    {[project.softwareUsed, project.year, 'Click for Breakdown →']
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </p>
+
+                  {project.audioUrl && (
+                    <audio
+                      controls
+                      preload="metadata"
+                      src={project.audioUrl}
+                      className="sketch-audio-bar"
+                    />
+                  )}
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            ))
+          )}
         </main>
 
-        <footer className="genie-footer">
+        <footer className="showcase-footer">
           © Leo Liu 2026 — All Rights Reserved
         </footer>
       </div>

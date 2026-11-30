@@ -1,6 +1,6 @@
 // app/page.js
 import { client, urlFor } from '@/lib/sanity';
-import GenieShowcase from '@/components/GenieShowcase';
+import CategoryLanding from '@/components/CategoryLanding';
 
 export const revalidate = 60;
 
@@ -11,13 +11,7 @@ async function getData() {
       _id,
       title,
       category,
-      year,
-      softwareUsed,
-      description,
-      "slug": slug.current,
-      coverImage,
-      wireframeImage,
-      "audioUrl": audioFile.asset->url
+      coverImage
     }`
   );
   return { profile, projects };
@@ -26,22 +20,20 @@ async function getData() {
 export default async function Home() {
   const { profile, projects = [] } = await getData();
 
-  const formattedProjects = projects.map((p) => ({
-    _id: p._id,
-    title: p.title,
-    category: p.category || '3d',
-    year: p.year || '',
-    softwareUsed: p.softwareUsed || '',
-    description: p.description || '',
-    slug: p.slug || '',
-    coverUrl: p.coverImage
-      ? urlFor(p.coverImage).width(1400).quality(90).url()
-      : null,
-    wireframeUrl: p.wireframeImage
-      ? urlFor(p.wireframeImage).width(1400).quality(90).url()
-      : null,
-    audioUrl: p.audioUrl || null,
-  }));
+  const groupedProjects = {
+    '3d': [],
+    'compositing-2d': [],
+    'misc': [],
+  };
 
-  return <GenieShowcase profile={profile} projects={formattedProjects} />;
+  projects.forEach((p) => {
+    const cat = p.category && groupedProjects[p.category] ? p.category : '3d';
+    groupedProjects[cat].push({
+      _id: p._id,
+      title: p.title,
+      thumbUrl: p.coverImage ? urlFor(p.coverImage).width(800).quality(85).url() : null,
+    });
+  });
+
+  return <CategoryLanding profile={profile} groupedProjects={groupedProjects} />;
 }
