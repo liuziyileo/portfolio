@@ -31,7 +31,7 @@ export const project = {
       name: 'order',
       title: 'Display Priority / Order',
       type: 'number',
-      description: 'Lower numbers show first (e.g. 1 is top/first, 2 is second, etc.)',
+      description: 'Lower numbers appear first (1 = top card)',
       initialValue: 10,
     },
     {
@@ -43,14 +43,21 @@ export const project = {
     },
     {
       name: 'coverImage',
-      title: 'Cover / Thumbnail Image',
+      title: 'Cover / Shaded Beauty Render (Shown by Default)',
       type: 'image',
       options: { hotspot: true },
       validation: (Rule) => Rule.required(),
     },
-    { name: 'softwareUsed', title: 'Software / Tools (e.g. Maya, ZBrush, NukeX)', type: 'string' },
+    {
+      name: 'wireframeImage',
+      title: 'Wireframe / Topology Render (Optional — Enables Liquid Hover/Touch Reveal)',
+      type: 'image',
+      description: 'Upload a matching-resolution wireframe pass. Hovering (desktop) or dragging a finger (mobile) will liquid-reveal this layer.',
+      options: { hotspot: true },
+    },
+    { name: 'softwareUsed', title: 'Software / Tools (e.g. Maya, Arnold, ZBrush)', type: 'string' },
     { name: 'year', title: 'Year', type: 'string' },
-    { name: 'description', title: 'Description / Breakdown Notes', type: 'text' },
+    { name: 'description', title: 'Editorial Summary / Breakdown Notes', type: 'text' },
     {
       name: 'videoUrl',
       title: 'Embed Video Reel URL (Optional YouTube or Vimeo Link)',
@@ -78,13 +85,8 @@ export const project = {
           title: 'Uploaded Video File (MP4 Turntable / Clip)',
           options: { accept: 'video/*' },
           fields: [
-            { name: 'caption', title: 'Caption (e.g. Turntable 360°)', type: 'string' },
-            {
-              name: 'autoLoop',
-              title: 'Auto-play and loop like a GIF?',
-              type: 'boolean',
-              initialValue: true,
-            },
+            { name: 'caption', title: 'Caption', type: 'string' },
+            { name: 'autoLoop', title: 'Auto-play and loop like a GIF?', type: 'boolean', initialValue: true },
           ],
         },
         {

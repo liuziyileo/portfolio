@@ -1,12 +1,24 @@
+// app/page.js
 import { client, urlFor } from '@/lib/sanity';
-import CategoryLanding from '@/components/CategoryLanding';
+import GenieShowcase from '@/components/GenieShowcase';
 
 export const revalidate = 60;
 
 async function getData() {
   const profile = await client.fetch(`*[_type == "profile"][0]`);
   const projects = await client.fetch(
-    `*[_type == "project"] | order(coalesce(order, 999) asc, _createdAt desc)`
+    `*[_type == "project"] | order(coalesce(order, 999) asc, _createdAt desc){
+      _id,
+      title,
+      category,
+      year,
+      softwareUsed,
+      description,
+      "slug": slug.current,
+      coverImage,
+      wireframeImage,
+      "audioUrl": audioFile.asset->url
+    }`
   );
   return { profile, projects };
 }
@@ -14,22 +26,22 @@ async function getData() {
 export default async function Home() {
   const { profile, projects = [] } = await getData();
 
-  const groupedProjects = {
-    '3d': [],
-    'compositing-2d': [],
-    'misc': [],
-  };
+  const formattedProjects = projects.map((p) => ({
+    _id: p._id,
+    title: p.title,
+    category: p.category || '3d',
+    year: p.year || '',
+    softwareUsed: p.softwareUsed || '',
+    description: p.description || '',
+    slug: p.slug || '',
+    coverUrl: p.coverImage
+      ? urlFor(p.coverImage).width(1400).quality(90).url()
+      : null,
+    wireframeUrl: p.wireframeImage
+      ? urlFor(p.wireframeImage).width(1400).quality(90).url()
+      : null,
+    audioUrl: p.audioUrl || null,
+  }));
 
-  projects.forEach((project) => {
-    const cat = project.category && groupedProjects[project.category] ? project.category : '3d';
-    groupedProjects[cat].push({
-      _id: project._id,
-      title: project.title,
-      thumbUrl: project.coverImage
-        ? urlFor(project.coverImage).width(640).height(400).fit('crop').crop('focalpoint').url()
-        : null,
-    });
-  });
-
-  return <CategoryLanding profile={profile} groupedProjects={groupedProjects} />;
+  return <GenieShowcase profile={profile} projects={formattedProjects} />;
 }

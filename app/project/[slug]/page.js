@@ -1,29 +1,17 @@
+// app/project/[slug]/page.js
 import Image from 'next/image';
 import Link from 'next/link';
 import { client, urlFor } from '@/lib/sanity';
+import LiquidRevealMedia from '@/components/LiquidRevealMedia';
 
 export const revalidate = 60;
 
-const CATEGORY_LABELS = {
-  '3d': '3D Work',
-  'compositing-2d': 'Compositing & 2D',
-  'misc': 'Miscellaneous',
-};
-
 function getEmbedUrl(url) {
   if (!url) return null;
-  if (url.includes('youtube.com/shorts/')) {
-    return url.replace('youtube.com/shorts/', 'youtube.com/embed/');
-  }
-  if (url.includes('youtube.com/watch?v=')) {
-    return url.replace('watch?v=', 'embed/');
-  }
-  if (url.includes('youtu.be/')) {
-    return url.replace('youtu.be/', 'www.youtube.com/embed/');
-  }
-  if (url.includes('vimeo.com/')) {
-    return url.replace('vimeo.com/', 'player.vimeo.com/video/');
-  }
+  if (url.includes('youtube.com/shorts/')) return url.replace('youtube.com/shorts/', 'youtube.com/embed/');
+  if (url.includes('youtube.com/watch?v=')) return url.replace('watch?v=', 'embed/');
+  if (url.includes('youtu.be/')) return url.replace('youtu.be/', 'www.youtube.com/embed/');
+  if (url.includes('vimeo.com/')) return url.replace('vimeo.com/', 'player.vimeo.com/video/');
   return url;
 }
 
@@ -34,6 +22,8 @@ const projectQuery = `*[_type == "project" && slug.current == $slug][0]{
   softwareUsed,
   description,
   videoUrl,
+  coverImage,
+  wireframeImage,
   "audioUrl": audioFile.asset->url,
   gallery[]{
     _type,
@@ -53,65 +43,67 @@ export default async function ProjectPage({ params }) {
 
   if (!project) {
     return (
-      <div style={{ maxWidth: '1000px', margin: '80px auto', padding: '0 24px' }}>
+      <div style={{ maxWidth: '900px', margin: '80px auto', padding: '0 24px', color: '#E8E8E6' }}>
         <h2>Project Not Found</h2>
-        <Link href="/" style={{ textDecoration: 'underline', color: '#141413' }}>← Back to Index</Link>
+        <Link href="/" style={{ textDecoration: 'underline', color: '#E8E8E6' }}>← Back to Index</Link>
       </div>
     );
   }
 
   const embedUrl = getEmbedUrl(project.videoUrl);
-  const categoryKey = project.category || '3d';
-  const categoryLabel = CATEGORY_LABELS[categoryKey] || 'Works';
+  const coverUrl = project.coverImage ? urlFor(project.coverImage).width(1800).quality(90).url() : null;
+  const wireframeUrl = project.wireframeImage ? urlFor(project.wireframeImage).width(1800).quality(90).url() : null;
 
   return (
-    <div style={{ width: '100%', color: '#141413' }}>
+    <div style={{ width: '100%', backgroundColor: '#080808', color: '#E8E8E6', minHeight: '100vh' }}>
       <article
         style={{
           width: '100%',
-          maxWidth: '1200px',
+          maxWidth: '1160px',
           margin: '0 auto',
           padding: '48px 24px 120px',
           boxSizing: 'border-box',
         }}
       >
-        <div style={{ display: 'flex', gap: '1.5rem', marginBottom: '2.5rem', flexWrap: 'wrap' }}>
+        <div style={{ marginBottom: '2.5rem' }}>
           <Link
-            href={`/work/${categoryKey}`}
+            href="/"
             style={{
-              fontSize: '0.82rem',
-              fontWeight: 700,
+              fontFamily: 'var(--font-mono), monospace',
+              fontSize: '0.72rem',
+              letterSpacing: '0.08em',
               textTransform: 'uppercase',
-              letterSpacing: '0.06em',
               textDecoration: 'none',
-              borderBottom: '1.5px solid #141413',
-              paddingBottom: '2px',
-              color: '#141413',
+              borderBottom: '1px solid #E8E8E6',
+              paddingBottom: '3px',
+              color: '#E8E8E6',
             }}
           >
-            ← Back to {categoryLabel}
+            ← Back to Index
           </Link>
         </div>
 
         {/* HEADER */}
-        <header style={{ borderBottom: '1.5px solid #141413', paddingBottom: '2rem', marginBottom: '3rem', width: '100%' }}>
+        <header style={{ borderBottom: '1px solid rgba(232,232,230,0.2)', paddingBottom: '2rem', marginBottom: '3rem' }}>
           <h1
             style={{
-              fontFamily: 'var(--font-display), sans-serif',
-              fontSize: 'clamp(2rem, 4vw, 3.25rem)',
-              fontWeight: 800,
+              fontFamily: 'var(--font-serif-display), Georgia, serif',
+              fontSize: 'clamp(2.4rem, 5vw, 4.2rem)',
+              fontWeight: 900,
               margin: '0 0 0.75rem 0',
               letterSpacing: '-0.03em',
+              lineHeight: 0.96,
             }}
           >
             {project.title}
           </h1>
           <div
             style={{
-              fontSize: '0.82rem',
-              color: '#57554E',
+              fontFamily: 'var(--font-mono), monospace',
+              fontSize: '0.72rem',
+              color: '#9A9A96',
               textTransform: 'uppercase',
-              letterSpacing: '0.05em',
+              letterSpacing: '0.06em',
               marginBottom: '1.25rem',
             }}
           >
@@ -120,37 +112,51 @@ export default async function ProjectPage({ params }) {
             {project.softwareUsed && <span>{project.softwareUsed}</span>}
           </div>
           {project.description && (
-            <p style={{ fontSize: '1.02rem', lineHeight: '1.65', color: '#2B2A27', whiteSpace: 'pre-line', margin: 0, maxWidth: '850px' }}>
+            <p style={{ fontSize: '1rem', lineHeight: '1.65', color: '#D0D0CC', whiteSpace: 'pre-line', margin: 0, maxWidth: '820px' }}>
               {project.description}
             </p>
           )}
 
-          {/* FEATURED AUDIO PLAYER */}
           {project.audioUrl && (
-            <div style={{ marginTop: '1.75rem', maxWidth: '540px' }}>
-              <span style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.45rem', color: '#57554E' }}>
-                Audio Track
-              </span>
+            <div style={{ marginTop: '1.75rem', maxWidth: '520px' }}>
               <audio
                 controls
                 preload="metadata"
                 src={project.audioUrl}
-                style={{ width: '100%', height: '40px', borderRadius: '6px' }}
+                style={{ width: '100%', height: '38px' }}
               />
             </div>
           )}
         </header>
 
-        {/* 16:9 RESPONSIVE FULL-WIDTH VIDEO EMBED */}
+        {/* INTERACTIVE TOPOLOGY HERO IF WIREFRAME UPLOADED */}
+        {wireframeUrl && coverUrl && (
+          <div
+            style={{
+              width: '100%',
+              aspectRatio: '16 / 10',
+              border: '1px solid rgba(232,232,230,0.25)',
+              marginBottom: '3.5rem',
+              overflow: 'hidden',
+            }}
+          >
+            <LiquidRevealMedia
+              coverUrl={coverUrl}
+              wireframeUrl={wireframeUrl}
+              alt={project.title}
+            />
+          </div>
+        )}
+
+        {/* VIDEO REEL */}
         {embedUrl && (
           <div
             style={{
               width: '100%',
               aspectRatio: '16 / 9',
-              backgroundColor: '#141413',
-              border: '1.5px solid #141413',
-              borderRadius: '6px',
-              marginBottom: '4rem',
+              backgroundColor: '#111',
+              border: '1px solid rgba(232,232,230,0.2)',
+              marginBottom: '3.5rem',
               overflow: 'hidden',
             }}
           >
@@ -164,8 +170,8 @@ export default async function ProjectPage({ params }) {
           </div>
         )}
 
-        {/* DETAIL STACK (IMAGES, VIDEOS, AND AUDIO FILES) */}
-        <section style={{ display: 'flex', flexDirection: 'column', gap: '3.5rem', width: '100%' }}>
+        {/* DETAIL GALLERY */}
+        <section style={{ display: 'flex', flexDirection: 'column', gap: '3rem' }}>
           {project.gallery?.map((item, index) => {
             const isAudio = item._type === 'file' && item.asset?.mimeType?.startsWith('audio/');
             const isVideo = item._type === 'file' && item.asset?.mimeType?.startsWith('video/');
@@ -175,27 +181,15 @@ export default async function ProjectPage({ params }) {
                 key={index}
                 style={{
                   margin: 0,
-                  border: '1.5px solid #141413',
-                  borderRadius: '6px',
+                  border: '1px solid rgba(232,232,230,0.18)',
                   padding: '12px',
-                  background: '#F2EFE7',
-                  width: '100%',
-                  boxSizing: 'border-box',
+                  background: '#111111',
                 }}
               >
-                {/* UPLOADED AUDIO */}
                 {isAudio && item.asset?.url && (
-                  <div style={{ padding: '12px 8px' }}>
-                    <audio
-                      controls
-                      preload="metadata"
-                      src={item.asset.url}
-                      style={{ width: '100%', height: '42px' }}
-                    />
-                  </div>
+                  <audio controls preload="metadata" src={item.asset.url} style={{ width: '100%', height: '40px' }} />
                 )}
 
-                {/* UPLOADED VIDEO */}
                 {isVideo && item.asset?.url && (
                   <video
                     src={item.asset.url}
@@ -204,23 +198,29 @@ export default async function ProjectPage({ params }) {
                     loop={item.autoLoop}
                     muted={item.autoLoop}
                     playsInline
-                    style={{ width: '100%', height: 'auto', display: 'block', borderRadius: '4px' }}
+                    style={{ width: '100%', height: 'auto', display: 'block' }}
                   />
                 )}
 
-                {/* IMAGE STILL */}
                 {item._type === 'image' && item.asset && (
                   <Image
                     src={urlFor(item).width(2000).url()}
                     alt={item.caption || `Detail ${index + 1}`}
                     width={2000}
                     height={1200}
-                    style={{ width: '100%', height: 'auto', display: 'block', objectFit: 'contain', borderRadius: '4px' }}
+                    style={{ width: '100%', height: 'auto', display: 'block', objectFit: 'contain' }}
                   />
                 )}
 
                 {item.caption && (
-                  <figcaption style={{ fontSize: '0.8rem', color: '#57554E', marginTop: '10px', padding: '0 4px' }}>
+                  <figcaption
+                    style={{
+                      fontFamily: 'var(--font-mono), monospace',
+                      fontSize: '0.72rem',
+                      color: '#9A9A96',
+                      marginTop: '10px',
+                    }}
+                  >
                     {item.caption}
                   </figcaption>
                 )}
