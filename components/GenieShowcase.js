@@ -258,6 +258,7 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
                   <LiquidRevealMedia
                     coverUrl={project.coverUrl}
                     wireframeUrl={project.wireframeUrl}
+                    passes={project.passes}
                     alt={project.title}
                   />
                 </Link>

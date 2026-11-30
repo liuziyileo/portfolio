@@ -348,6 +348,10 @@ export default function CategoryLanding({ profile, groupedProjects }) {
             const list = groupedProjects[cat.id] || [];
             const previews = list.slice(0, 3);
             const isOpen = isMobile ? activeMobileId === cat.id : hoveredId === cat.id;
+            const customSetting = profile?.categorySettings?.find(
+              (item) => item.category === cat.id
+            );
+            const displayDescription = customSetting?.description || cat.description;
 
             return (
               <Link
@@ -369,7 +373,7 @@ export default function CategoryLanding({ profile, groupedProjects }) {
 
                 <span className="pillar-index">{cat.index}</span>
                 <h2 className="pillar-heading">{cat.label}</h2>
-                <p className="pillar-desc">{cat.description}</p>
+                <p className="pillar-desc">{displayDescription}</p>
                 <span className="pillar-count">
                   Enter Section ({list.length}) →
                 </span>

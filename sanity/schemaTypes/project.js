@@ -50,10 +50,42 @@ export const project = {
     },
     {
       name: 'wireframeImage',
-      title: 'Wireframe / Topology Render (Optional — Enables Liquid Hover/Touch Reveal)',
+      title: 'Primary Wireframe / Topology Render (Optional)',
       type: 'image',
-      description: 'Upload a matching-resolution wireframe pass. Hovering (desktop) or dragging a finger (mobile) will liquid-reveal this layer.',
+      description: 'Single wireframe pass (still supported). For multiple passes, use Liquid Reveal Passes below.',
       options: { hotspot: true },
+    },
+    {
+      name: 'revealPasses',
+      title: 'Multiple Liquid Reveal Passes (Wireframe, Clay, UV, Albedo, etc.)',
+      type: 'array',
+      description: 'Upload as many matching-resolution render passes as you want for this artwork. Visitors can switch which pass the liquid brush reveals.',
+      of: [
+        {
+          type: 'object',
+          fields: [
+            {
+              name: 'label',
+              title: 'Pass Name (e.g. Wireframe, Clay, UV Grid, Lighting)',
+              type: 'string',
+              validation: (Rule) => Rule.required(),
+            },
+            {
+              name: 'image',
+              title: 'Render Pass Image',
+              type: 'image',
+              options: { hotspot: true },
+              validation: (Rule) => Rule.required(),
+            },
+          ],
+          preview: {
+            select: {
+              title: 'label',
+              media: 'image',
+            },
+          },
+        },
+      ],
     },
     { name: 'softwareUsed', title: 'Software / Tools (e.g. Maya, Arnold, ZBrush)', type: 'string' },
     { name: 'year', title: 'Year', type: 'string' },
@@ -71,7 +103,7 @@ export const project = {
     },
     {
       name: 'gallery',
-      title: 'Detail Gallery (Stills, Breakdown Passes, Videos, Audio)',
+      title: 'Detail Gallery (Stills, Breakdown Passes, Liquid Pairs, Videos, Audio)',
       type: 'array',
       of: [
         {
@@ -79,6 +111,49 @@ export const project = {
           title: 'Image Still / Render Pass',
           options: { hotspot: true },
           fields: [{ name: 'caption', title: 'Caption / Pass Name', type: 'string' }],
+        },
+        {
+          name: 'liquidPair',
+          type: 'object',
+          title: 'Interactive Liquid Reveal Shot (Beauty + Wireframe Pair)',
+          fields: [
+            { name: 'caption', title: 'Caption / Shot Title', type: 'string' },
+            {
+              name: 'beautyImage',
+              title: 'Beauty / Shaded Render',
+              type: 'image',
+              options: { hotspot: true },
+              validation: (Rule) => Rule.required(),
+            },
+            {
+              name: 'passes',
+              title: 'Wireframe / Breakdown Passes',
+              type: 'array',
+              of: [
+                {
+                  type: 'object',
+                  fields: [
+                    { name: 'label', title: 'Pass Name (e.g. Wireframe, Clay)', type: 'string', initialValue: 'Wireframe' },
+                    { name: 'image', title: 'Pass Image', type: 'image', options: { hotspot: true } },
+                  ],
+                },
+              ],
+              validation: (Rule) => Rule.min(1),
+            },
+          ],
+          preview: {
+            select: {
+              title: 'caption',
+              media: 'beautyImage',
+            },
+            prepare({ title, media }) {
+              return {
+                title: title || 'Liquid Reveal Shot',
+                subtitle: 'Interactive Beauty / Topology Liquid Canvas',
+                media,
+              };
+            },
+          },
         },
         {
           name: 'videoFile',

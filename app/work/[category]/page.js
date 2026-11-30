@@ -23,19 +23,29 @@ export default async function CategoryPage({ params }) {
   const { category } = await params;
   const meta = CATEGORY_META[category] || { title: 'Works', subtitle: '' };
 
-  const projects = await client.fetch(
-    `*[_type == "project" && coalesce(category, "3d") == $category] | order(coalesce(order, 999) asc, _createdAt desc){
-      _id,
-      title,
-      year,
-      softwareUsed,
-      "slug": slug.current,
-      coverImage,
-      wireframeImage,
-      "audioUrl": audioFile.asset->url
-    }`,
-    { category }
-  );
+  const [profile, projects] = await Promise.all([
+    client.fetch(`*[_type == "profile"][0]{ categorySettings }`),
+    client.fetch(
+      `*[_type == "project" && coalesce(category, "3d") == $category] | order(coalesce(order, 999) asc, _createdAt desc){
+        _id,
+        title,
+        year,
+        softwareUsed,
+        "slug": slug.current,
+        coverImage,
+        wireframeImage,
+        revealPasses[]{
+          label,
+          image
+        },
+        "audioUrl": audioFile.asset->url
+      }`,
+      { category }
+    ),
+  ]);
+
+  const customSetting = profile?.categorySettings?.find((item) => item.category === category);
+  const subtitle = customSetting?.description || meta.subtitle;
 
   const formatted = projects.map((p) => ({
     _id: p._id,
@@ -45,6 +55,10 @@ export default async function CategoryPage({ params }) {
     slug: p.slug || '',
     coverUrl: p.coverImage ? urlFor(p.coverImage).width(1800).quality(90).url() : null,
     wireframeUrl: p.wireframeImage ? urlFor(p.wireframeImage).width(1800).quality(90).url() : null,
+    passes: (p.revealPasses || []).map((pass) => ({
+      label: pass.label || 'Pass',
+      url: pass.image ? urlFor(pass.image).width(1800).quality(90).url() : null,
+    })),
     audioUrl: p.audioUrl || null,
   }));
 
@@ -52,7 +66,7 @@ export default async function CategoryPage({ params }) {
     <GenieShowcase
       categoryId={category}
       categoryTitle={meta.title}
-      categorySubtitle={meta.subtitle}
+      categorySubtitle={subtitle}
       projects={formatted}
     />
   );

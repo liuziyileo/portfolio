@@ -16,7 +16,6 @@ function getEmbedUrl(rawUrl) {
   const url = rawUrl.trim();
 
   try {
-    // Handle YouTube URLs (watch, shorts, live, youtu.be, embed)
     const ytMatch = url.match(
       /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
     );
@@ -24,7 +23,6 @@ function getEmbedUrl(rawUrl) {
       return `https://www.youtube.com/embed/${ytMatch[1]}?rel=0`;
     }
 
-    // Handle Vimeo URLs (standard & unlisted hash)
     const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/([a-zA-Z0-9]+))?/);
     if (vimeoMatch && vimeoMatch[1]) {
       const hashParam = vimeoMatch[2] ? `?h=${vimeoMatch[2]}` : '';
@@ -46,11 +44,20 @@ const projectQuery = `*[_type == "project" && slug.current == $slug][0]{
   videoUrl,
   coverImage,
   wireframeImage,
+  revealPasses[]{
+    label,
+    image
+  },
   "audioUrl": audioFile.asset->url,
   gallery[]{
     _type,
     caption,
     autoLoop,
+    beautyImage,
+    passes[]{
+      label,
+      image
+    },
     asset->{
       _id,
       url,
@@ -81,11 +88,17 @@ export default async function ProjectPage({ params }) {
   const categoryLabel = CATEGORY_LABELS[categoryKey] || 'Works';
   const coverUrl = project.coverImage ? urlFor(project.coverImage).width(2000).quality(92).url() : null;
   const wireframeUrl = project.wireframeImage ? urlFor(project.wireframeImage).width(2000).quality(92).url() : null;
+  const heroPasses = (project.revealPasses || []).map((pass) => ({
+    label: pass.label || 'Pass',
+    url: pass.image ? urlFor(pass.image).width(2000).quality(92).url() : null,
+  }));
 
-  // Separate any uploaded gallery video so it can lead if no embedUrl is set
   const galleryItems = project.gallery || [];
   const firstUploadedVideoIndex = galleryItems.findIndex(
-    (item) => item._type === 'file' && item.asset?.mimeType?.startsWith('video/') && item.asset?.url
+    (item) =>
+      (item._type === 'file' || item._type === 'videoFile') &&
+      item.asset?.mimeType?.startsWith('video/') &&
+      item.asset?.url
   );
   const leadUploadedVideo =
     !embedUrl && firstUploadedVideoIndex !== -1 ? galleryItems[firstUploadedVideoIndex] : null;
@@ -264,7 +277,6 @@ export default async function ProjectPage({ params }) {
             </Link>
           </div>
 
-          {/* 1. VIDEO IS ALWAYS FIRST ON THE PAGE (NO DUPLICATE THUMBNAIL BEFORE IT) */}
           {embedUrl && (
             <div className="lead-media-box lead-video-aspect">
               <iframe
@@ -289,24 +301,22 @@ export default async function ProjectPage({ params }) {
             </div>
           )}
 
-          {/* ONLY SHOW HERO STILL / WIREFRAME REVEAL IF THIS PROJECT IS NOT A VIDEO PROJECT */}
           {!hasLeadVideo && coverUrl && (
             <div className="lead-still-box">
               <LiquidRevealMedia
                 coverUrl={coverUrl}
                 wireframeUrl={wireframeUrl}
+                passes={heroPasses}
                 alt={project.title}
               />
             </div>
           )}
 
-          {/* 2. TITLE & METADATA */}
           <h1 className="detail-title">{project.title}</h1>
           <div className="detail-meta">
             {[categoryLabel, project.year, project.softwareUsed].filter(Boolean).join(' • ')}
           </div>
 
-          {/* 3. COLLAPSIBLE DROPDOWNS */}
           <div className="dropdown-stack">
             {project.description && (
               <details className="detail-dropdown" open>
@@ -340,11 +350,14 @@ export default async function ProjectPage({ params }) {
             )}
           </div>
 
-          {/* 4. ADDITIONAL GALLERY BREAKDOWNS */}
           <section className="gallery-stack">
             {remainingGallery.map((item, index) => {
-              const isAudio = item._type === 'file' && item.asset?.mimeType?.startsWith('audio/');
-              const isVideo = item._type === 'file' && item.asset?.mimeType?.startsWith('video/');
+              const isAudio =
+                (item._type === 'file' || item._type === 'audioItem') &&
+                item.asset?.mimeType?.startsWith('audio/');
+              const isVideo =
+                (item._type === 'file' || item._type === 'videoFile') &&
+                item.asset?.mimeType?.startsWith('video/');
 
               return (
                 <figure key={index} className="gallery-item">
@@ -367,6 +380,19 @@ export default async function ProjectPage({ params }) {
                       src={urlFor(item).width(2200).quality(92).url()}
                       alt={item.caption || `Detail ${index + 1}`}
                     />
+                  )}
+
+                  {item._type === 'liquidPair' && item.beautyImage && (
+                    <div style={{ width: '100%', height: 'clamp(320px, 72vh, 820px)' }}>
+                      <LiquidRevealMedia
+                        coverUrl={urlFor(item.beautyImage).width(2000).quality(92).url()}
+                        passes={(item.passes || []).map((p) => ({
+                          label: p.label || 'Pass',
+                          url: p.image ? urlFor(p.image).width(2000).quality(92).url() : null,
+                        }))}
+                        alt={item.caption || project.title}
+                      />
+                    </div>
                   )}
 
                   {item.caption && (

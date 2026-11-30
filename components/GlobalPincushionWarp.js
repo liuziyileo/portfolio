@@ -8,7 +8,6 @@ export default function GlobalPincushionWarp({ children }) {
   const feDispRef = useRef(null);
   const stateRef = useRef({ lastY: 0, smoothVel: 0 });
 
-  // Generate viewport-sized concave pincushion displacement map
   useEffect(() => {
     const feImage = document.getElementById('viewport-pincushion-map');
     if (!feImage) return;
@@ -21,21 +20,15 @@ export default function GlobalPincushionWarp({ children }) {
     const img = ctx.createImageData(size, size);
 
     for (let y = 0; y < size; y++) {
-      // ny: -1 (top) -> 0 (middle waist) -> +1 (bottom)
       const ny = (y / (size - 1)) * 2 - 1;
-      // Waist curve: 1.0 at middle of screen, 0.0 at top & bottom corners
       const waist = Math.max(0, 1 - ny * ny);
       const waistCurve = waist * waist;
 
       for (let x = 0; x < size; x++) {
-        // nx: -1 (left edge) -> 0 (center) -> +1 (right edge)
         const nx = (x / (size - 1)) * 2 - 1;
-
-        // Pull left and right sides inward toward x = 0 while keeping corners wide
         const pullX = -nx * waistCurve;
         const r = Math.max(0, Math.min(255, Math.round(128 + pullX * 127)));
 
-        // Slight inward bow on top and bottom edges toward y = 0
         const bow = Math.max(0, 1 - nx * nx);
         const pullY = -ny * bow * bow * 0.42;
         const g = Math.max(0, Math.min(255, Math.round(128 + pullY * 127)));
@@ -52,10 +45,12 @@ export default function GlobalPincushionWarp({ children }) {
     feImage.setAttribute('href', canvas.toDataURL('image/png'));
   }, []);
 
-  // Drive full-page pincushion warp from scroll velocity
   useEffect(() => {
     stateRef.current.lastY = window.scrollY;
     let rafId;
+
+    const isTouchOrMobile = () =>
+      window.innerWidth < 900 || window.matchMedia('(pointer: coarse)').matches;
 
     const update = () => {
       const currentY = window.scrollY;
@@ -71,15 +66,26 @@ export default function GlobalPincushionWarp({ children }) {
 
       const absV = Math.abs(stateRef.current.smoothVel);
 
-      if (feDispRef.current && wrapperRef.current) {
-        if (absV === 0) {
-          feDispRef.current.setAttribute('scale', '0');
+      if (wrapperRef.current) {
+        // Never apply SVG displacement filters on mobile touch browsers (breaks native touch scrolling)
+        if (isTouchOrMobile()) {
           wrapperRef.current.style.filter = 'none';
-        } else {
-          // Strong concave inward pinch while scrolling
-          const scale = Math.min(140, absV * 2.4);
-          feDispRef.current.setAttribute('scale', scale.toFixed(1));
-          wrapperRef.current.style.filter = 'url(#viewport-pincushion-filter)';
+          if (absV === 0) {
+            wrapperRef.current.style.transform = 'none';
+          } else {
+            const pinchX = 1 - Math.min(0.06, absV * 0.0012);
+            wrapperRef.current.style.transform = `scaleX(${pinchX.toFixed(4)})`;
+          }
+        } else if (feDispRef.current) {
+          wrapperRef.current.style.transform = 'none';
+          if (absV === 0) {
+            feDispRef.current.setAttribute('scale', '0');
+            wrapperRef.current.style.filter = 'none';
+          } else {
+            const scale = Math.min(140, absV * 2.4);
+            feDispRef.current.setAttribute('scale', scale.toFixed(1));
+            wrapperRef.current.style.filter = 'url(#viewport-pincushion-filter)';
+          }
         }
       }
 
@@ -130,7 +136,7 @@ export default function GlobalPincushionWarp({ children }) {
         style={{
           minHeight: '100vh',
           backgroundColor: '#080808',
-          willChange: 'filter',
+          transformOrigin: 'center center',
         }}
       >
         {children}
