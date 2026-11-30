@@ -17,8 +17,6 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
   const streamRef = useRef(null);
   const scrollState = useRef({ lastY: 0, smoothVel: 0 });
 
-  // Build concave pincushion displacement map matching the sketch:
-  // Corners stay pinned outward; left & right sides pull inward at the vertical waist.
   useEffect(() => {
     const feImage = document.getElementById('pincushion-disp-img');
     if (!feImage) return;
@@ -31,24 +29,14 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
     const imgData = ctx.createImageData(size, size);
 
     for (let y = 0; y < size; y++) {
-      // ny: -1 (top edge) -> 0 (center waist) -> +1 (bottom edge)
       const ny = (y / (size - 1)) * 2 - 1;
-      // Waist curve: 1.0 at middle (y=0), 0.0 at top & bottom corners (y=±1)
       const waistFactor = Math.max(0, 1 - ny * ny);
       const smoothWaist = waistFactor * waistFactor;
 
       for (let x = 0; x < size; x++) {
-        // nx: -1 (left edge) -> 0 (center) -> +1 (right edge)
         const nx = (x / (size - 1)) * 2 - 1;
-
-        // To pull left edge (nx < 0) RIGHT and right edge (nx > 0) LEFT:
-        // In SVG feDisplacementMap, R < 128 shifts source pixels RIGHT; R > 128 shifts source pixels LEFT.
-        // Because we want the inner image pulled inward (meaning outer black background shifts into the edges),
-        // we sample outward from center: R > 128 on left (nx < 0), R < 128 on right (nx > 0).
         const pullInward = -nx * smoothWaist;
         const r = Math.max(0, Math.min(255, Math.round(128 + pullInward * 127)));
-
-        // Slight top/bottom inward bow at horizontal center (nx = 0) just like the sketch
         const topBottomBow = -ny * (1 - nx * nx) * 0.28;
         const g = Math.max(0, Math.min(255, Math.round(128 + topBottomBow * 127)));
 
@@ -64,7 +52,6 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
     feImage.setAttribute('href', c.toDataURL('image/png'));
   }, []);
 
-  // Scroll velocity -> concave pinch while scrolling, clean snap back when stopped
   useEffect(() => {
     scrollState.current.lastY = window.scrollY;
     let rafId;
@@ -314,4 +301,92 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
 
         .showcase-footer {
           text-align: center;
-          padding: 24px 16px 4
+          padding: 24px 16px 48px;
+          font-family: var(--font-mono), monospace;
+          font-size: 0.68rem;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: rgba(232, 232, 230, 0.5);
+        }
+      `}</style>
+
+      <div className="showcase-root">
+        <Link href="/" className="corner-tl">
+          <span className="corner-badge">LL</span>
+          <span className="corner-label">
+            ← INDEX<br />
+            LEO LIU
+          </span>
+        </Link>
+
+        <nav className="corner-tr">
+          {NAV_LINKS.map((item) => (
+            <Link
+              key={item.id}
+              href={item.href}
+              className={`corner-nav-link ${categoryId === item.id ? 'active' : ''}`}
+            >
+              {item.label}
+            </Link>
+          ))}
+          <Link href="/studio" className="corner-nav-link" style={{ marginTop: '8px' }}>
+            STUDIO ↗
+          </Link>
+        </nav>
+
+        <header className="section-banner">
+          <h1>{categoryTitle}</h1>
+          {categorySubtitle && <p>{categorySubtitle}</p>}
+        </header>
+
+        <main ref={streamRef} className="artwork-stream">
+          {projects.length === 0 ? (
+            <p style={{ textAlign: 'center', fontFamily: 'var(--font-mono), monospace', fontSize: '0.8rem', color: '#8E8E8A' }}>
+              No works in {categoryTitle} yet. Add projects in <Link href="/studio" style={{ color: '#FFF' }}>/studio</Link>.
+            </p>
+          ) : (
+            projects.map((project, idx) => (
+              <article
+                key={project._id}
+                ref={(el) => (plateRefs.current[idx] = el)}
+                className="artwork-plate"
+              >
+                <Link href={`/project/${encodeURIComponent(project.slug)}`} className="artwork-frame-link">
+                  <LiquidRevealMedia
+                    coverUrl={project.coverUrl}
+                    wireframeUrl={project.wireframeUrl}
+                    alt={project.title}
+                  />
+                </Link>
+
+                <div className="sketch-meta-corner">
+                  <Link href={`/project/${encodeURIComponent(project.slug)}`} className="sketch-title-link">
+                    <h2 className="sketch-title">{project.title}</h2>
+                  </Link>
+                  <p className="sketch-details">
+                    {[project.softwareUsed, project.year, 'Click for Breakdown →']
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </p>
+
+                  {project.audioUrl && (
+                    <audio
+                      controls
+                      preload="metadata"
+                      src={project.audioUrl}
+                      className="sketch-audio-bar"
+                    />
+                  )}
+                </div>
+              </article>
+            ))
+          )}
+        </main>
+
+        <footer className="showcase-footer">
+          © Leo Liu 2026 — All Rights Reserved
+        </footer>
+      </div>
+    </>
+  );
+}
