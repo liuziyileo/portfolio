@@ -14,14 +14,16 @@ const NAV_LINKS = [
 export default function GenieShowcase({ categoryId, categoryTitle, categorySubtitle, projects }) {
   const plateRefs = useRef([]);
   const feDispRef = useRef(null);
+  const streamRef = useRef(null);
   const scrollState = useRef({ lastY: 0, smoothVel: 0 });
 
-  // Generate radial concave hourglass displacement map (pulls left & right sides inward at vertical center)
+  // Build concave pincushion displacement map matching the sketch:
+  // Corners stay pinned outward; left & right sides pull inward at the vertical waist.
   useEffect(() => {
-    const feImage = document.getElementById('blackhole-disp-img');
+    const feImage = document.getElementById('pincushion-disp-img');
     if (!feImage) return;
 
-    const size = 128;
+    const size = 256;
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;
@@ -29,24 +31,26 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
     const imgData = ctx.createImageData(size, size);
 
     for (let y = 0; y < size; y++) {
-      // Normalized vertical position: -1 at top, 0 at center waist, +1 at bottom
+      // ny: -1 (top edge) -> 0 (center waist) -> +1 (bottom edge)
       const ny = (y / (size - 1)) * 2 - 1;
-      // Bell curve peaking at y = 0 (vertical center)
-      const waistPinch = Math.cos(ny * (Math.PI / 2));
-      const pinchCurve = waistPinch * waistPinch;
+      // Waist curve: 1.0 at middle (y=0), 0.0 at top & bottom corners (y=±1)
+      const waistFactor = Math.max(0, 1 - ny * ny);
+      const smoothWaist = waistFactor * waistFactor;
 
       for (let x = 0; x < size; x++) {
-        // Normalized horizontal position: -1 at left edge, 0 at center, +1 at right edge
+        // nx: -1 (left edge) -> 0 (center) -> +1 (right edge)
         const nx = (x / (size - 1)) * 2 - 1;
 
-        // Pull edges inward toward x = 0 (left side shifts right [+], right side shifts left [-])
-        // In feDisplacementMap, R=128 is neutral, >128 shifts left, <128 shifts right
-        const shiftX = nx * pinchCurve;
-        const r = Math.max(0, Math.min(255, Math.round(128 + shiftX * 127)));
+        // To pull left edge (nx < 0) RIGHT and right edge (nx > 0) LEFT:
+        // In SVG feDisplacementMap, R < 128 shifts source pixels RIGHT; R > 128 shifts source pixels LEFT.
+        // Because we want the inner image pulled inward (meaning outer black background shifts into the edges),
+        // we sample outward from center: R > 128 on left (nx < 0), R < 128 on right (nx > 0).
+        const pullInward = -nx * smoothWaist;
+        const r = Math.max(0, Math.min(255, Math.round(128 + pullInward * 127)));
 
-        // Slight vertical compression toward center
-        const shiftY = ny * (1 - Math.abs(nx) * 0.4) * 0.35;
-        const g = Math.max(0, Math.min(255, Math.round(128 + shiftY * 127)));
+        // Slight top/bottom inward bow at horizontal center (nx = 0) just like the sketch
+        const topBottomBow = -ny * (1 - nx * nx) * 0.28;
+        const g = Math.max(0, Math.min(255, Math.round(128 + topBottomBow * 127)));
 
         const idx = (y * size + x) * 4;
         imgData.data[idx] = r;
@@ -60,7 +64,7 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
     feImage.setAttribute('href', c.toDataURL('image/png'));
   }, []);
 
-  // Scroll-velocity loop driving both SVG concave inward-side warp and 3D perspective
+  // Scroll velocity -> concave pinch while scrolling, clean snap back when stopped
   useEffect(() => {
     scrollState.current.lastY = window.scrollY;
     let rafId;
@@ -70,30 +74,25 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
       const delta = currY - scrollState.current.lastY;
       scrollState.current.lastY = currY;
 
-      const clamped = Math.max(-85, Math.min(85, delta));
-      scrollState.current.smoothVel += (clamped - scrollState.current.smoothVel) * 0.14;
+      const clamped = Math.max(-90, Math.min(90, delta));
+      scrollState.current.smoothVel += (clamped - scrollState.current.smoothVel) * 0.16;
 
-      if (Math.abs(scrollState.current.smoothVel) < 0.08) {
+      if (Math.abs(scrollState.current.smoothVel) < 0.05) {
         scrollState.current.smoothVel = 0;
       }
 
-      const v = scrollState.current.smoothVel;
-      const absV = Math.abs(v);
+      const absV = Math.abs(scrollState.current.smoothVel);
 
-      // Update SVG black-hole concave pinch intensity (0 when stopped -> up to 95 during fast scroll)
-      if (feDispRef.current) {
-        const warpScale = Math.min(95, absV * 1.45);
-        feDispRef.current.setAttribute('scale', warpScale.toFixed(1));
+      if (feDispRef.current && streamRef.current) {
+        if (absV === 0) {
+          feDispRef.current.setAttribute('scale', '0');
+          streamRef.current.style.filter = 'none';
+        } else {
+          const warpScale = Math.min(115, absV * 1.9);
+          feDispRef.current.setAttribute('scale', warpScale.toFixed(1));
+          streamRef.current.style.filter = 'url(#pincushion-warp-filter)';
+        }
       }
-
-      // Subtle overall scale & tilt compression
-      const pinchScaleX = 1 - Math.min(0.1, absV * 0.0014);
-      const pinchScaleY = 1 - Math.min(0.06, absV * 0.0008);
-
-      plateRefs.current.forEach((el) => {
-        if (!el) return;
-        el.style.transform = `scale3d(${pinchScaleX.toFixed(4)}, ${pinchScaleY.toFixed(4)}, 1)`;
-      });
 
       rafId = requestAnimationFrame(tick);
     };
@@ -104,11 +103,10 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
 
   return (
     <>
-      {/* HIDDEN SVG CONCAVE BLACK-HOLE PINCH FILTER */}
       <svg width="0" height="0" style={{ position: 'fixed', pointerEvents: 'none' }} aria-hidden="true">
         <defs>
-          <filter id="blackhole-pinch-filter" x="-12%" y="-8%" width="124%" height="116%" colorInterpolationFilters="sRGB">
-            <feImage id="blackhole-disp-img" result="dispMap" preserveAspectRatio="none" />
+          <filter id="pincushion-warp-filter" x="-15%" y="-10%" width="130%" height="120%" colorInterpolationFilters="sRGB">
+            <feImage id="pincushion-disp-img" result="dispMap" preserveAspectRatio="none" />
             <feDisplacementMap
               ref={feDispRef}
               in="SourceGraphic"
@@ -129,7 +127,6 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
           position: relative;
         }
 
-        /* TOP-LEFT LOGO + INDEX RETURN */
         .corner-tl {
           position: fixed;
           top: 22px;
@@ -163,7 +160,6 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
           line-height: 1.3;
         }
 
-        /* TOP-RIGHT SECTION NAVIGATION */
         .corner-tr {
           position: fixed;
           top: 22px;
@@ -197,7 +193,6 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
           .corner-tr { top: 32px; right: 36px; }
         }
 
-        /* SECTION INTRO HEADER */
         .section-banner {
           max-width: 1120px;
           margin: 0 auto;
@@ -222,7 +217,6 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
           max-width: 540px;
         }
 
-        /* FULL-FOCUS ARTWORK STREAM (MATCHING SKETCH) */
         .artwork-stream {
           width: 100%;
           max-width: 1180px;
@@ -232,7 +226,6 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
           flex-direction: column;
           gap: 88px;
           box-sizing: border-box;
-          filter: url(#blackhole-pinch-filter);
         }
 
         @media (min-width: 900px) {
@@ -247,17 +240,14 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
           width: 100%;
           display: flex;
           flex-direction: column;
-          will-change: transform;
-          transform-origin: center center;
         }
 
-        /* FULL-VIEWPORT UNCROPPED ARTWORK FRAME */
         .artwork-frame-link {
           display: block;
           width: 100%;
           height: clamp(320px, 72vh, 820px);
           background-color: #0E0E0E;
-          border: 1px solid rgba(232, 232, 230, 0.22);
+          border: 1.5px solid rgba(232, 232, 230, 0.35);
           position: relative;
           overflow: hidden;
           text-decoration: none;
@@ -266,10 +256,9 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
         }
 
         .artwork-frame-link:hover {
-          border-color: rgba(232, 232, 230, 0.7);
+          border-color: #FFFFFF;
         }
 
-        /* BOTTOM-RIGHT OVERLAPPING TITLE + DETAILS (MATCHING SKETCH) */
         .sketch-meta-corner {
           align-self: flex-end;
           text-align: right;
@@ -277,11 +266,10 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
           margin-right: 12px;
           position: relative;
           z-index: 15;
-          pointer-events: auto;
-          background: rgba(8, 8, 8, 0.86);
+          background: rgba(8, 8, 8, 0.88);
           backdrop-filter: blur(6px);
           padding: 10px 16px;
-          border: 1px solid rgba(232, 232, 230, 0.22);
+          border: 1px solid rgba(232, 232, 230, 0.25);
           max-width: 88%;
         }
 
@@ -326,96 +314,4 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
 
         .showcase-footer {
           text-align: center;
-          padding: 24px 16px 48px;
-          font-family: var(--font-mono), monospace;
-          font-size: 0.68rem;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-          color: rgba(232, 232, 230, 0.5);
-        }
-      `}</style>
-
-      <div className="showcase-root">
-        {/* TOP-LEFT RETURN TO 3-PILLAR LANDING */}
-        <Link href="/" className="corner-tl">
-          <span className="corner-badge">LL</span>
-          <span className="corner-label">
-            ← INDEX<br />
-            LEO LIU
-          </span>
-        </Link>
-
-        {/* TOP-RIGHT CATEGORY SWITCHER + STUDIO LINK */}
-        <nav className="corner-tr">
-          {NAV_LINKS.map((item) => (
-            <Link
-              key={item.id}
-              href={item.href}
-              className={`corner-nav-link ${categoryId === item.id ? 'active' : ''}`}
-            >
-              {item.label}
-            </Link>
-          ))}
-          <Link href="/studio" className="corner-nav-link" style={{ marginTop: '8px' }}>
-            STUDIO ↗
-          </Link>
-        </nav>
-
-        <header className="section-banner">
-          <h1>{categoryTitle}</h1>
-          {categorySubtitle && <p>{categorySubtitle}</p>}
-        </header>
-
-        <main className="artwork-stream">
-          {projects.length === 0 ? (
-            <p style={{ textAlign: 'center', fontFamily: 'var(--font-mono), monospace', fontSize: '0.8rem', color: '#8E8E8A' }}>
-              No works in {categoryTitle} yet. Add projects in <Link href="/studio" style={{ color: '#FFF' }}>/studio</Link>.
-            </p>
-          ) : (
-            projects.map((project, idx) => (
-              <article
-                key={project._id}
-                ref={(el) => (plateRefs.current[idx] = el)}
-                className="artwork-plate"
-              >
-                {/* CLICKABLE ANYWHERE UNCROPPED ARTWORK FRAME */}
-                <Link href={`/project/${project.slug}`} className="artwork-frame-link">
-                  <LiquidRevealMedia
-                    coverUrl={project.coverUrl}
-                    wireframeUrl={project.wireframeUrl}
-                    alt={project.title}
-                  />
-                </Link>
-
-                {/* BOTTOM-RIGHT TITLE + DETAILS (MATCHING SKETCH) */}
-                <div className="sketch-meta-corner">
-                  <Link href={`/project/${project.slug}`} className="sketch-title-link">
-                    <h2 className="sketch-title">{project.title}</h2>
-                  </Link>
-                  <p className="sketch-details">
-                    {[project.softwareUsed, project.year, 'Click for Breakdown →']
-                      .filter(Boolean)
-                      .join(' • ')}
-                  </p>
-
-                  {project.audioUrl && (
-                    <audio
-                      controls
-                      preload="metadata"
-                      src={project.audioUrl}
-                      className="sketch-audio-bar"
-                    />
-                  )}
-                </div>
-              </article>
-            ))
-          )}
-        </main>
-
-        <footer className="showcase-footer">
-          © Leo Liu 2026 — All Rights Reserved
-        </footer>
-      </div>
-    </>
-  );
-}
+          padding: 24px 16px 4

@@ -11,12 +11,29 @@ const CATEGORY_LABELS = {
   'misc': 'Miscellaneous',
 };
 
-function getEmbedUrl(url) {
-  if (!url) return null;
-  if (url.includes('youtube.com/shorts/')) return url.replace('youtube.com/shorts/', 'youtube.com/embed/');
-  if (url.includes('youtube.com/watch?v=')) return url.replace('watch?v=', 'embed/');
-  if (url.includes('youtu.be/')) return url.replace('youtu.be/', 'www.youtube.com/embed/');
-  if (url.includes('vimeo.com/')) return url.replace('vimeo.com/', 'player.vimeo.com/video/');
+function getEmbedUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const url = rawUrl.trim();
+
+  try {
+    // Handle YouTube URLs (watch, shorts, live, youtu.be, embed)
+    const ytMatch = url.match(
+      /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+    );
+    if (ytMatch && ytMatch[1]) {
+      return `https://www.youtube.com/embed/${ytMatch[1]}?rel=0`;
+    }
+
+    // Handle Vimeo URLs (standard & unlisted hash)
+    const vimeoMatch = url.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/([a-zA-Z0-9]+))?/);
+    if (vimeoMatch && vimeoMatch[1]) {
+      const hashParam = vimeoMatch[2] ? `?h=${vimeoMatch[2]}` : '';
+      return `https://player.vimeo.com/video/${vimeoMatch[1]}${hashParam}`;
+    }
+  } catch {
+    return url;
+  }
+
   return url;
 }
 
@@ -43,13 +60,17 @@ const projectQuery = `*[_type == "project" && slug.current == $slug][0]{
 }`;
 
 export default async function ProjectPage({ params }) {
-  const { slug } = await params;
-  const project = await client.fetch(projectQuery, { slug });
+  const resolvedParams = await params;
+  const decodedSlug = decodeURIComponent(resolvedParams?.slug || '');
+  const project = await client.fetch(projectQuery, { slug: decodedSlug });
 
   if (!project) {
     return (
       <div style={{ maxWidth: '900px', margin: '80px auto', padding: '0 24px', color: '#E8E8E6' }}>
         <h2>Project Not Found</h2>
+        <p style={{ color: '#9A9A96', fontSize: '0.9rem' }}>
+          Could not locate slug: <code>{decodedSlug}</code>
+        </p>
         <Link href="/" style={{ textDecoration: 'underline', color: '#E8E8E6' }}>← Back to Index</Link>
       </div>
     );
@@ -60,6 +81,17 @@ export default async function ProjectPage({ params }) {
   const categoryLabel = CATEGORY_LABELS[categoryKey] || 'Works';
   const coverUrl = project.coverImage ? urlFor(project.coverImage).width(2000).quality(92).url() : null;
   const wireframeUrl = project.wireframeImage ? urlFor(project.wireframeImage).width(2000).quality(92).url() : null;
+
+  // Separate any uploaded gallery video so it can lead if no embedUrl is set
+  const galleryItems = project.gallery || [];
+  const firstUploadedVideoIndex = galleryItems.findIndex(
+    (item) => item._type === 'file' && item.asset?.mimeType?.startsWith('video/') && item.asset?.url
+  );
+  const leadUploadedVideo =
+    !embedUrl && firstUploadedVideoIndex !== -1 ? galleryItems[firstUploadedVideoIndex] : null;
+
+  const remainingGallery = galleryItems.filter((_, idx) => idx !== firstUploadedVideoIndex);
+  const hasLeadVideo = Boolean(embedUrl || leadUploadedVideo);
 
   return (
     <>
@@ -91,7 +123,7 @@ export default async function ProjectPage({ params }) {
           align-items: center;
           flex-wrap: wrap;
           gap: 1rem;
-          margin-bottom: 2.25rem;
+          margin-bottom: 2rem;
         }
 
         .detail-back {
@@ -103,6 +135,28 @@ export default async function ProjectPage({ params }) {
           border-bottom: 1px solid #E8E8E6;
           padding-bottom: 3px;
           color: #E8E8E6;
+        }
+
+        .lead-media-box {
+          width: 100%;
+          background-color: #000;
+          border: 1px solid rgba(232, 232, 230, 0.24);
+          margin-bottom: 2.5rem;
+          overflow: hidden;
+        }
+
+        .lead-video-aspect {
+          width: 100%;
+          aspect-ratio: 16 / 9;
+        }
+
+        .lead-still-box {
+          width: 100%;
+          height: clamp(320px, 74vh, 840px);
+          background-color: #0E0E0E;
+          border: 1px solid rgba(232, 232, 230, 0.24);
+          margin-bottom: 2.5rem;
+          overflow: hidden;
         }
 
         .detail-title {
@@ -123,7 +177,6 @@ export default async function ProjectPage({ params }) {
           margin-bottom: 2rem;
         }
 
-        /* COLLAPSIBLE DROPDOWNS */
         .dropdown-stack {
           display: flex;
           flex-direction: column;
@@ -168,23 +221,12 @@ export default async function ProjectPage({ params }) {
         }
 
         .dropdown-body {
-          padding: 0 18px 18px;
+          padding: 14px 18px 18px;
           font-size: 0.95rem;
           line-height: 1.65;
           color: #D2D2CE;
           white-space: pre-line;
           border-top: 1px solid rgba(232, 232, 230, 0.12);
-          padding-top: 14px;
-        }
-
-        /* UNCROPPED HERO & GALLERY FRAMES */
-        .uncropped-hero {
-          width: 100%;
-          height: clamp(320px, 74vh, 840px);
-          border: 1px solid rgba(232, 232, 230, 0.24);
-          background-color: #0E0E0E;
-          margin-bottom: 3rem;
-          overflow: hidden;
         }
 
         .gallery-stack {
@@ -222,12 +264,49 @@ export default async function ProjectPage({ params }) {
             </Link>
           </div>
 
+          {/* 1. VIDEO IS ALWAYS FIRST ON THE PAGE (NO DUPLICATE THUMBNAIL BEFORE IT) */}
+          {embedUrl && (
+            <div className="lead-media-box lead-video-aspect">
+              <iframe
+                src={embedUrl}
+                title={project.title}
+                style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+              />
+            </div>
+          )}
+
+          {!embedUrl && leadUploadedVideo && (
+            <div className="lead-media-box">
+              <video
+                src={leadUploadedVideo.asset.url}
+                controls
+                playsInline
+                preload="metadata"
+                style={{ width: '100%', maxHeight: '82vh', display: 'block', margin: '0 auto' }}
+              />
+            </div>
+          )}
+
+          {/* ONLY SHOW HERO STILL / WIREFRAME REVEAL IF THIS PROJECT IS NOT A VIDEO PROJECT */}
+          {!hasLeadVideo && coverUrl && (
+            <div className="lead-still-box">
+              <LiquidRevealMedia
+                coverUrl={coverUrl}
+                wireframeUrl={wireframeUrl}
+                alt={project.title}
+              />
+            </div>
+          )}
+
+          {/* 2. TITLE & METADATA */}
           <h1 className="detail-title">{project.title}</h1>
           <div className="detail-meta">
             {[categoryLabel, project.year, project.softwareUsed].filter(Boolean).join(' • ')}
           </div>
 
-          {/* COLLAPSIBLE DETAIL DROPDOWNS */}
+          {/* 3. COLLAPSIBLE DROPDOWNS */}
           <div className="dropdown-stack">
             {project.description && (
               <details className="detail-dropdown" open>
@@ -242,7 +321,6 @@ export default async function ProjectPage({ params }) {
                 <div className="dropdown-body">
                   Software & Pipeline: {project.softwareUsed}
                   {project.year ? `\nYear Completed: ${project.year}` : ''}
-                  {wireframeUrl ? '\nTopology View: Interactive Wireframe Liquid Reveal Enabled (Hover or Drag on Hero Frame)' : ''}
                 </div>
               </details>
             )}
@@ -262,42 +340,9 @@ export default async function ProjectPage({ params }) {
             )}
           </div>
 
-          {/* UNCROPPED HERO RENDER (WITH LIQUID WIREFRAME REVEAL IF UPLOADED) */}
-          {coverUrl && (
-            <div className="uncropped-hero">
-              <LiquidRevealMedia
-                coverUrl={coverUrl}
-                wireframeUrl={wireframeUrl}
-                alt={project.title}
-              />
-            </div>
-          )}
-
-          {/* FULL-WIDTH VIDEO REEL */}
-          {embedUrl && (
-            <div
-              style={{
-                width: '100%',
-                aspectRatio: '16 / 9',
-                backgroundColor: '#000',
-                border: '1px solid rgba(232,232,230,0.24)',
-                marginBottom: '3rem',
-                overflow: 'hidden',
-              }}
-            >
-              <iframe
-                src={embedUrl}
-                title="Project Video"
-                style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                allowFullScreen
-              />
-            </div>
-          )}
-
-          {/* UNCROPPED DETAIL GALLERY */}
+          {/* 4. ADDITIONAL GALLERY BREAKDOWNS */}
           <section className="gallery-stack">
-            {project.gallery?.map((item, index) => {
+            {remainingGallery.map((item, index) => {
               const isAudio = item._type === 'file' && item.asset?.mimeType?.startsWith('audio/');
               const isVideo = item._type === 'file' && item.asset?.mimeType?.startsWith('video/');
 
