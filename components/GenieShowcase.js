@@ -1,7 +1,6 @@
 // components/GenieShowcase.js
 'use client';
 
-import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import LiquidRevealMedia from './LiquidRevealMedia';
 
@@ -12,100 +11,8 @@ const NAV_LINKS = [
 ];
 
 export default function GenieShowcase({ categoryId, categoryTitle, categorySubtitle, projects }) {
-  const plateRefs = useRef([]);
-  const feDispRef = useRef(null);
-  const streamRef = useRef(null);
-  const scrollState = useRef({ lastY: 0, smoothVel: 0 });
-
-  useEffect(() => {
-    const feImage = document.getElementById('pincushion-disp-img');
-    if (!feImage) return;
-
-    const size = 256;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d');
-    const imgData = ctx.createImageData(size, size);
-
-    for (let y = 0; y < size; y++) {
-      const ny = (y / (size - 1)) * 2 - 1;
-      const waistFactor = Math.max(0, 1 - ny * ny);
-      const smoothWaist = waistFactor * waistFactor;
-
-      for (let x = 0; x < size; x++) {
-        const nx = (x / (size - 1)) * 2 - 1;
-        const pullInward = -nx * smoothWaist;
-        const r = Math.max(0, Math.min(255, Math.round(128 + pullInward * 127)));
-        const topBottomBow = -ny * (1 - nx * nx) * 0.28;
-        const g = Math.max(0, Math.min(255, Math.round(128 + topBottomBow * 127)));
-
-        const idx = (y * size + x) * 4;
-        imgData.data[idx] = r;
-        imgData.data[idx + 1] = g;
-        imgData.data[idx + 2] = 128;
-        imgData.data[idx + 3] = 255;
-      }
-    }
-
-    ctx.putImageData(imgData, 0, 0);
-    feImage.setAttribute('href', c.toDataURL('image/png'));
-  }, []);
-
-  useEffect(() => {
-    scrollState.current.lastY = window.scrollY;
-    let rafId;
-
-    const tick = () => {
-      const currY = window.scrollY;
-      const delta = currY - scrollState.current.lastY;
-      scrollState.current.lastY = currY;
-
-      const clamped = Math.max(-90, Math.min(90, delta));
-      scrollState.current.smoothVel += (clamped - scrollState.current.smoothVel) * 0.16;
-
-      if (Math.abs(scrollState.current.smoothVel) < 0.05) {
-        scrollState.current.smoothVel = 0;
-      }
-
-      const absV = Math.abs(scrollState.current.smoothVel);
-
-      if (feDispRef.current && streamRef.current) {
-        if (absV === 0) {
-          feDispRef.current.setAttribute('scale', '0');
-          streamRef.current.style.filter = 'none';
-        } else {
-          const warpScale = Math.min(115, absV * 1.9);
-          feDispRef.current.setAttribute('scale', warpScale.toFixed(1));
-          streamRef.current.style.filter = 'url(#pincushion-warp-filter)';
-        }
-      }
-
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [projects.length, categoryId]);
-
   return (
     <>
-      <svg width="0" height="0" style={{ position: 'fixed', pointerEvents: 'none' }} aria-hidden="true">
-        <defs>
-          <filter id="pincushion-warp-filter" x="-15%" y="-10%" width="130%" height="120%" colorInterpolationFilters="sRGB">
-            <feImage id="pincushion-disp-img" result="dispMap" preserveAspectRatio="none" />
-            <feDisplacementMap
-              ref={feDispRef}
-              in="SourceGraphic"
-              in2="dispMap"
-              scale="0"
-              xChannelSelector="R"
-              yChannelSelector="G"
-            />
-          </filter>
-        </defs>
-      </svg>
-
       <style>{`
         .showcase-root {
           background-color: #080808;
@@ -339,18 +246,14 @@ export default function GenieShowcase({ categoryId, categoryTitle, categorySubti
           {categorySubtitle && <p>{categorySubtitle}</p>}
         </header>
 
-        <main ref={streamRef} className="artwork-stream">
+        <main className="artwork-stream">
           {projects.length === 0 ? (
             <p style={{ textAlign: 'center', fontFamily: 'var(--font-mono), monospace', fontSize: '0.8rem', color: '#8E8E8A' }}>
               No works in {categoryTitle} yet. Add projects in <Link href="/studio" style={{ color: '#FFF' }}>/studio</Link>.
             </p>
           ) : (
-            projects.map((project, idx) => (
-              <article
-                key={project._id}
-                ref={(el) => (plateRefs.current[idx] = el)}
-                className="artwork-plate"
-              >
+            projects.map((project) => (
+              <article key={project._id} className="artwork-plate">
                 <Link href={`/project/${encodeURIComponent(project.slug)}`} className="artwork-frame-link">
                   <LiquidRevealMedia
                     coverUrl={project.coverUrl}

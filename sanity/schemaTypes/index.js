@@ -1,3 +1,4 @@
+// sanity/schemaTypes/index.js
 import { project } from './project';
 import { profile } from './profile';
 

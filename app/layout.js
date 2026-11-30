@@ -1,5 +1,6 @@
 // app/layout.js
 import { Bodoni_Moda, Space_Grotesk, Space_Mono } from 'next/font/google';
+import GlobalPincushionWarp from '@/components/GlobalPincushionWarp';
 
 const bodoni = Bodoni_Moda({
   subsets: ['latin'],
@@ -39,7 +40,7 @@ export default function RootLayout({ children }) {
           WebkitFontSmoothing: 'antialiased',
         }}
       >
-        {children}
+        <GlobalPincushionWarp>{children}</GlobalPincushionWarp>
       </body>
     </html>
   );
