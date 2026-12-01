@@ -44,20 +44,13 @@ const projectQuery = `*[_type == "project" && slug.current == $slug][0]{
   videoUrl,
   coverImage,
   wireframeImage,
-  revealPasses[]{
-    label,
-    image
-  },
   "audioUrl": audioFile.asset->url,
   gallery[]{
     _type,
     caption,
     autoLoop,
     beautyImage,
-    passes[]{
-      label,
-      image
-    },
+    wireframeImage,
     asset->{
       _id,
       url,
@@ -75,9 +68,6 @@ export default async function ProjectPage({ params }) {
     return (
       <div style={{ maxWidth: '900px', margin: '80px auto', padding: '0 24px', color: '#E8E8E6' }}>
         <h2>Project Not Found</h2>
-        <p style={{ color: '#9A9A96', fontSize: '0.9rem' }}>
-          Could not locate slug: <code>{decodedSlug}</code>
-        </p>
         <Link href="/" style={{ textDecoration: 'underline', color: '#E8E8E6' }}>← Back to Index</Link>
       </div>
     );
@@ -88,23 +78,7 @@ export default async function ProjectPage({ params }) {
   const categoryLabel = CATEGORY_LABELS[categoryKey] || 'Works';
   const coverUrl = project.coverImage ? urlFor(project.coverImage).width(2000).quality(92).url() : null;
   const wireframeUrl = project.wireframeImage ? urlFor(project.wireframeImage).width(2000).quality(92).url() : null;
-  const heroPasses = (project.revealPasses || []).map((pass) => ({
-    label: pass.label || 'Pass',
-    url: pass.image ? urlFor(pass.image).width(2000).quality(92).url() : null,
-  }));
-
   const galleryItems = project.gallery || [];
-  const firstUploadedVideoIndex = galleryItems.findIndex(
-    (item) =>
-      (item._type === 'file' || item._type === 'videoFile') &&
-      item.asset?.mimeType?.startsWith('video/') &&
-      item.asset?.url
-  );
-  const leadUploadedVideo =
-    !embedUrl && firstUploadedVideoIndex !== -1 ? galleryItems[firstUploadedVideoIndex] : null;
-
-  const remainingGallery = galleryItems.filter((_, idx) => idx !== firstUploadedVideoIndex);
-  const hasLeadVideo = Boolean(embedUrl || leadUploadedVideo);
 
   return (
     <>
@@ -277,6 +251,7 @@ export default async function ProjectPage({ params }) {
             </Link>
           </div>
 
+          {/* 1. EMBED VIDEO REEL LEADS ONLY WHEN videoUrl IS SET */}
           {embedUrl && (
             <div className="lead-media-box lead-video-aspect">
               <iframe
@@ -289,24 +264,12 @@ export default async function ProjectPage({ params }) {
             </div>
           )}
 
-          {!embedUrl && leadUploadedVideo && (
-            <div className="lead-media-box">
-              <video
-                src={leadUploadedVideo.asset.url}
-                controls
-                playsInline
-                preload="metadata"
-                style={{ width: '100%', maxHeight: '82vh', display: 'block', margin: '0 auto' }}
-              />
-            </div>
-          )}
-
-          {!hasLeadVideo && coverUrl && (
+          {/* 2. HERO LIQUID REVEAL WINDOW STAYS AT TOP WHENEVER NO EMBED REEL IS SET */}
+          {!embedUrl && coverUrl && (
             <div className="lead-still-box">
               <LiquidRevealMedia
                 coverUrl={coverUrl}
                 wireframeUrl={wireframeUrl}
-                passes={heroPasses}
                 alt={project.title}
               />
             </div>
@@ -350,8 +313,9 @@ export default async function ProjectPage({ params }) {
             )}
           </div>
 
+          {/* 3. DETAIL GALLERY (INCLUDING UPLOADED MP4 TURNAROUND AT THE BOTTOM) */}
           <section className="gallery-stack">
-            {remainingGallery.map((item, index) => {
+            {galleryItems.map((item, index) => {
               const isAudio =
                 (item._type === 'file' || item._type === 'audioItem') &&
                 item.asset?.mimeType?.startsWith('audio/');
@@ -370,7 +334,9 @@ export default async function ProjectPage({ params }) {
                       src={item.asset.url}
                       controls
                       playsInline
-                      loop={item.autoLoop}
+                      autoPlay={Boolean(item.autoLoop)}
+                      muted={Boolean(item.autoLoop)}
+                      loop={Boolean(item.autoLoop)}
                       preload="metadata"
                     />
                   )}
@@ -383,14 +349,15 @@ export default async function ProjectPage({ params }) {
                   )}
 
                   {item._type === 'liquidPair' && item.beautyImage && (
-                    <div style={{ width: '100%', height: 'clamp(320px, 72vh, 820px)' }}>
+                    <div style={{ width: '100%', height: 'clamp(320px, 74vh, 840px)' }}>
                       <LiquidRevealMedia
                         coverUrl={urlFor(item.beautyImage).width(2000).quality(92).url()}
-                        passes={(item.passes || []).map((p) => ({
-                          label: p.label || 'Pass',
-                          url: p.image ? urlFor(p.image).width(2000).quality(92).url() : null,
-                        }))}
-                        alt={item.caption || project.title}
+                        wireframeUrl={
+                          item.wireframeImage
+                            ? urlFor(item.wireframeImage).width(2000).quality(92).url()
+                            : null
+                        }
+                        alt={item.caption || `${project.title} — Angle ${index + 2}`}
                       />
                     </div>
                   )}
