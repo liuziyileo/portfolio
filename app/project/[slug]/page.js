@@ -44,6 +44,10 @@ const projectQuery = `*[_type == "project" && slug.current == $slug][0]{
   videoUrl,
   coverImage,
   wireframeImage,
+  revealPasses[]{
+    label,
+    image
+  },
   "audioUrl": audioFile.asset->url,
   gallery[]{
     _type,
@@ -51,6 +55,10 @@ const projectQuery = `*[_type == "project" && slug.current == $slug][0]{
     autoLoop,
     beautyImage,
     wireframeImage,
+    passes[]{
+      label,
+      image
+    },
     asset->{
       _id,
       url,
@@ -78,6 +86,10 @@ export default async function ProjectPage({ params }) {
   const categoryLabel = CATEGORY_LABELS[categoryKey] || 'Works';
   const coverUrl = project.coverImage ? urlFor(project.coverImage).width(2000).quality(92).url() : null;
   const wireframeUrl = project.wireframeImage ? urlFor(project.wireframeImage).width(2000).quality(92).url() : null;
+  const heroPasses = (project.revealPasses || []).map((pass) => ({
+    label: pass.label || 'Pass',
+    url: pass.image ? urlFor(pass.image).width(2000).quality(92).url() : null,
+  }));
   const galleryItems = project.gallery || [];
 
   return (
@@ -270,6 +282,7 @@ export default async function ProjectPage({ params }) {
               <LiquidRevealMedia
                 coverUrl={coverUrl}
                 wireframeUrl={wireframeUrl}
+                passes={heroPasses}
                 alt={project.title}
               />
             </div>
@@ -313,7 +326,7 @@ export default async function ProjectPage({ params }) {
             )}
           </div>
 
-          {/* 3. DETAIL GALLERY (INCLUDING UPLOADED MP4 TURNAROUND AT THE BOTTOM) */}
+          {/* 3. DETAIL GALLERY (SECOND LIQUID ANGLE WINDOW + TURNAROUND VIDEO AT BOTTOM) */}
           <section className="gallery-stack">
             {galleryItems.map((item, index) => {
               const isAudio =
@@ -357,6 +370,10 @@ export default async function ProjectPage({ params }) {
                             ? urlFor(item.wireframeImage).width(2000).quality(92).url()
                             : null
                         }
+                        passes={(item.passes || []).map((p) => ({
+                          label: p.label || 'Pass',
+                          url: p.image ? urlFor(p.image).width(2000).quality(92).url() : null,
+                        }))}
                         alt={item.caption || `${project.title} — Angle ${index + 2}`}
                       />
                     </div>

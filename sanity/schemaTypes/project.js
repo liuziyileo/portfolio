@@ -52,37 +52,22 @@ export const project = {
       name: 'wireframeImage',
       title: 'Primary Wireframe / Topology Render (Optional)',
       type: 'image',
-      description: 'Single wireframe pass (still supported). For multiple passes, use Liquid Reveal Passes below.',
+      description: 'Matching-resolution wireframe pass for the top hero angle.',
       options: { hotspot: true },
     },
     {
       name: 'revealPasses',
-      title: 'Multiple Liquid Reveal Passes (Wireframe, Clay, UV, Albedo, etc.)',
+      title: 'Additional Hero Reveal Passes (Optional)',
       type: 'array',
-      description: 'Upload as many matching-resolution render passes as you want for this artwork. Visitors can switch which pass the liquid brush reveals.',
       of: [
         {
           type: 'object',
           fields: [
-            {
-              name: 'label',
-              title: 'Pass Name (e.g. Wireframe, Clay, UV Grid, Lighting)',
-              type: 'string',
-              validation: (Rule) => Rule.required(),
-            },
-            {
-              name: 'image',
-              title: 'Render Pass Image',
-              type: 'image',
-              options: { hotspot: true },
-              validation: (Rule) => Rule.required(),
-            },
+            { name: 'label', title: 'Pass Name', type: 'string' },
+            { name: 'image', title: 'Render Pass Image', type: 'image', options: { hotspot: true } },
           ],
           preview: {
-            select: {
-              title: 'label',
-              media: 'image',
-            },
+            select: { title: 'label', media: 'image' },
           },
         },
       ],
@@ -92,7 +77,7 @@ export const project = {
     { name: 'description', title: 'Editorial Summary / Breakdown Notes', type: 'text' },
     {
       name: 'videoUrl',
-      title: 'Embed Video Reel URL (Optional YouTube or Vimeo Link)',
+      title: 'Embed Video Reel URL (Optional YouTube or Vimeo Link — Leads Top Hero Slot)',
       type: 'url',
     },
     {
@@ -103,7 +88,7 @@ export const project = {
     },
     {
       name: 'gallery',
-      title: 'Detail Gallery (Stills, Breakdown Passes, Liquid Pairs, Videos, Audio)',
+      title: 'Detail Gallery (Stills, Additional Liquid Angles, Videos, Audio)',
       type: 'array',
       of: [
         {
@@ -115,30 +100,39 @@ export const project = {
         {
           name: 'liquidPair',
           type: 'object',
-          title: 'Interactive Liquid Reveal Shot (Beauty + Wireframe Pair)',
+          title: 'Interactive Liquid Window (Angle Beauty + Wireframe)',
           fields: [
-            { name: 'caption', title: 'Caption / Shot Title', type: 'string' },
+            {
+              name: 'caption',
+              title: 'Angle Label / Caption (e.g. Front 3/4 View, Rear Detail)',
+              type: 'string',
+            },
             {
               name: 'beautyImage',
-              title: 'Beauty / Shaded Render',
+              title: 'Beauty / Shaded Render (This Angle)',
               type: 'image',
               options: { hotspot: true },
               validation: (Rule) => Rule.required(),
             },
             {
+              name: 'wireframeImage',
+              title: 'Wireframe / Topology Render (Same Angle)',
+              type: 'image',
+              options: { hotspot: true },
+            },
+            {
               name: 'passes',
-              title: 'Wireframe / Breakdown Passes',
+              title: 'Additional Passes (Legacy / Optional)',
               type: 'array',
               of: [
                 {
                   type: 'object',
                   fields: [
-                    { name: 'label', title: 'Pass Name (e.g. Wireframe, Clay)', type: 'string', initialValue: 'Wireframe' },
+                    { name: 'label', title: 'Pass Name', type: 'string' },
                     { name: 'image', title: 'Pass Image', type: 'image', options: { hotspot: true } },
                   ],
                 },
               ],
-              validation: (Rule) => Rule.min(1),
             },
           ],
           preview: {
@@ -148,8 +142,8 @@ export const project = {
             },
             prepare({ title, media }) {
               return {
-                title: title || 'Liquid Reveal Shot',
-                subtitle: 'Interactive Beauty / Topology Liquid Canvas',
+                title: title || 'Angle Liquid Reveal Window',
+                subtitle: 'Beauty + Wireframe Liquid Pair',
                 media,
               };
             },
